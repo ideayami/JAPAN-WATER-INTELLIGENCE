@@ -9,6 +9,41 @@ const WATER = ['水道事業者','水道普及率','水道料金','浄水場','�
 const QUALITY = ['河川水質','湖沼水質','地下水質','海域水質','水質観測地点','水質環境基準','水質事故の公式発表'];
 const DROUGHT = ['地域別渇水状況','ダム貯水率','降水量の推移','取水制限の公式情報','給水制限の公式情報','節水要請','過去の渇水記録'];
 
+interface CategoryInfo { summary: string; sourceName: string; sourceUrl: string }
+const CATEGORY_INFO: Record<string, CategoryInfo> = {
+  '一級河川': { summary: '国土保全上・国民経済上特に重要な水系として政令指定された109水系に係る河川で、国土交通大臣が指定します（平成30年4月30日現在14,066河川）。当サイトの実データに109水系一覧を収録しています。', sourceName: '国土交通省「川と水の質問箱」', sourceUrl: 'https://www.mlit.go.jp/river/basic_info/iken/question/' },
+  '二級河川': { summary: '一級水系以外の水系で公共の利害に重要な関係があるものに係る河川で、都道府県知事が指定します（平成30年4月30日現在7,081河川）。同じ水系内に一級河川と二級河川は併存しません。', sourceName: '国土交通省「川と水の質問箱」', sourceUrl: 'https://www.mlit.go.jp/river/basic_info/iken/question/' },
+  '湖沼・貯水池': { summary: '国土数値情報の湖沼データ（基準年2005年9月1日時点）から556件を収録し、実データページで湖沼名・都道府県・最大水深・水面標高を検索できます。', sourceName: '国土交通省 国土数値情報 湖沼データ（W09）', sourceUrl: 'https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-W09-v2_2.html' },
+  'ダム': { summary: '名称のあるダム1,423件をOpenStreetMap投稿データとして収録しています（公式情報ではありません）。国土数値情報のダムデータは使用許諾条件が「非商用」のため取り込んでいません。貯水位などの最新情報は「川の防災情報」で確認できます。', sourceName: '国土交通省「川の防災情報」', sourceUrl: 'https://www.river.go.jp/index' },
+  '水位観測地点': { summary: '国・都道府県の水位観測所の水位情報は「川の防災情報」で一元的に提供され、基準水位を超過した箇所は着色して強調表示されます。最新値は同サイトで確認してください。', sourceName: '国土交通省「川の防災情報」', sourceUrl: 'https://www.river.go.jp/index' },
+  '流量観測地点': { summary: '河川の流量等の観測データは国土交通省 水文水質データベースで公開されています。当サイトは109一級水系の一覧を収録済みで、流量の時系列値は未収録です（欠損を架空数値で補完しないため）。', sourceName: '国土交通省 水文水質データベース', sourceUrl: 'https://www1.river.go.jp/md-view/contents/info-workbook/transition/doc/national109.md' },
+  '河川整備情報': { summary: '現在の治水は「流域治水」が基本で、堤防整備・ダム建設再生に加え、集水域から氾濫域まで流域のあらゆる関係者が協働して水災害対策を行う考え方です。個別河川の整備計画は河川管理者の公式発表で確認してください。', sourceName: '国土交通省 北陸地方整備局「洪水基礎知識」', sourceUrl: 'https://www.hrr.mlit.go.jp/river/media/02_siryou/8.siryou5ｰ2.pdf' },
+  '洪水関連情報': { summary: '指定河川洪水予報と水位到達情報、ダム放流通知は「川の防災情報」で確認できます。洪水の危険が高まった箇所は強調表示されます。緊急時は気象庁・自治体の最新公式情報を優先してください。', sourceName: '国土交通省「川の防災情報」', sourceUrl: 'https://www.river.go.jp/index' },
+  '水道事業者': { summary: '令和6年度末の水道箇所数は47都道府県合計11,658箇所（上水道・簡易水道・専用水道の計、当サイト集計）です。都道府県別の内訳は実データ「都道府県別 水道・下水道統計」で確認できます。', sourceName: '国土交通省「水道の基本統計」令和6年度', sourceUrl: 'https://www.mlit.go.jp/mizukokudo/watersupply/stf_seisakunitsuite_bunya_topics_bukyoku_kenkou_suido_database_kihon_index.html' },
+  '水道普及率': { summary: '令和6年度末の全国の水道普及率は98.3％です。都道府県別では89.8％〜100.0％の幅があり、実データページで47都道府県分を検索・並び替えできます。', sourceName: '国土交通省「水道の基本統計」令和6年度', sourceUrl: 'https://www.mlit.go.jp/mizukokudo/watersupply/stf_seisakunitsuite_bunya_topics_bukyoku_kenkou_suido_database_kihon_index.html' },
+  '水道料金': { summary: '水道料金は全国一律ではなく、事業者ごとに口径・使用量・料金体系などの条件で異なります。個別の料金額は未確認です（理由：事業者ごとに公式料金表で確認する必要があり、一律の数値を掲載すると誤解を招くため）。契約中の水道事業者の公式案内で確認してください。', sourceName: '国立国会図書館「水道事業の現状と課題」（2025年）', sourceUrl: 'https://dl.ndl.go.jp/view/prepareDownload?itemId=info:ndljp/pid/14367363' },
+  '浄水場': { summary: '浄水場など水道施設の詳細構造・脆弱性につながる情報は、安全性配慮のため当サイトでは公開しません。施設数などの統計は国土交通省「水道の基本統計」で公表されています。', sourceName: '国土交通省「水道の基本統計」', sourceUrl: 'https://www.mlit.go.jp/mizukokudo/watersupply/stf_seisakunitsuite_bunya_topics_bukyoku_kenkou_suido_database_kihon_index.html' },
+  '水道管路の老朽化統計': { summary: '令和3年度末の全国の水道管総延長は約74万kmで、法定耐用年数40年を経過した管路は約17万km（約22％）。10年後は約41％、20年後は約66％まで増える見込みです。', sourceName: '国土交通省「上下水道の現状」資料', sourceUrl: 'https://www.mlit.go.jp/mizukokudo/sewerage/content/001854449.pdf' },
+  '下水道普及率': { summary: '令和6年度末の下水道処理人口普及率は81.8％（処理人口1億140万人）、浄化槽等を含む汚水処理人口普及率は93.7％です。都道府県別の下水道普及率は実データページで確認できます。', sourceName: '国土交通省「令和6年度末の汚水処理人口普及状況について」', sourceUrl: 'https://www.mlit.go.jp/report/press/mizukokudo13_hh_000669.html' },
+  '下水処理場': { summary: '全国の下水処理場は令和2年度末現在約2,200箇所で、このうち機械・電気設備の標準耐用年数15年を経過した施設は約2,000箇所（約91％）です。', sourceName: '国土交通省 国土技術政策総合研究所 資料', sourceUrl: 'https://www.nilim.go.jp/lab/eag/pdf/seikajyohou_r4.8.26sannomiya.pdf' },
+  '下水管路の老朽化統計': { summary: '令和4年度末の全国の下水道管渠総延長は約49万kmで、標準耐用年数50年を経過した管渠は約3万km（約7％）。10年後は約19％、20年後は約40％まで増える見込みです。', sourceName: '国土交通省「上下水道の現状」資料', sourceUrl: 'https://www.mlit.go.jp/mizukokudo/sewerage/content/001854449.pdf' },
+  '上下水道の更新状況': { summary: '水道管路の更新率は直近で0.64％と低調で、単純計算では全管路の更新に約150年かかる水準です。2021〜2050年度の更新に必要な年間平均投資額は約1兆8,000億円と試算されています（推計値）。', sourceName: '国立国会図書館「水道事業の現状と課題」（2025年）', sourceUrl: 'https://dl.ndl.go.jp/view/prepareDownload?itemId=info:ndljp/pid/14367363' },
+  '河川水質': { summary: '令和6年度、河川のBOD環境基準達成率は93.9％（類型指定2,619水域）、大腸菌数の環境基準適合率は60.0％（2,378地点）でした。水質測定値だけで飲用可否は判断できません。', sourceName: '環境省「令和6年度公共用水域水質測定結果及び地下水質測定結果について」', sourceUrl: 'https://www.env.go.jp/press/press_03588.html' },
+  '湖沼水質': { summary: '令和6年度、湖沼のCOD環境基準達成率は50.8％（類型指定199水域）で、河川・海域より低い水準です。', sourceName: '環境省「令和6年度公共用水域水質測定結果及び地下水質測定結果について」', sourceUrl: 'https://www.env.go.jp/press/press_03588.html' },
+  '地下水質': { summary: '令和6年度の地下水概況調査（2,721地点）の環境基準達成率は94.4％で、硝酸性窒素等の超過率が最も高く2.5％でした。', sourceName: '環境省「令和6年度公共用水域水質測定結果及び地下水質測定結果について」', sourceUrl: 'https://www.env.go.jp/press/press_03588.html' },
+  '海域水質': { summary: '令和6年度、海域のCOD環境基準達成率は78.2％（類型指定616水域）、全窒素・全燐は89.5％（152水域）でした。健康項目の超過地点は海域ではありませんでした。', sourceName: '環境省「令和6年度公共用水域水質測定結果及び地下水質測定結果について」', sourceUrl: 'https://www.env.go.jp/press/press_03588.html' },
+  '水質観測地点': { summary: '水質汚濁防止法に基づき都道府県等が公共用水域と地下水を常時監視しています。生活環境項目の類型指定水域は7,968水域（令和6年度）です。地点ごとの測定値は環境省・都道府県の公表資料で確認してください。', sourceName: '環境省「令和6年度公共用水域水質測定結果及び地下水質測定結果について」', sourceUrl: 'https://www.env.go.jp/press/press_03588.html' },
+  '水質環境基準': { summary: '人の健康の保護に関する環境基準は公共用水域27項目・地下水28項目、生活環境の保全に関する項目は13項目が定められています。令和6年度の健康項目の達成率は99.1％でした。水道水の水質基準とは別の基準です。', sourceName: '環境省「令和6年度公共用水域水質測定結果及び地下水質測定結果について」', sourceUrl: 'https://www.env.go.jp/press/press_03588.html' },
+  '水質事故の公式発表': { summary: '油や有害物質の流出事故では、水質汚濁防止法第14条の2により事業者に直ちに応急措置を講じ都道府県知事へ届け出る義務があります。個別の事故情報は未確認です（理由：全国一括の公式一覧を確認できておらず、発生地の自治体の発表で確認する必要があるため）。', sourceName: '環境省「水質汚濁防止法の一部を改正する法律の施行について」', sourceUrl: 'https://www.env.go.jp/hourei/05/000133.html' },
+  '地域別渇水状況': { summary: '国土交通省の渇水状況資料（12月2日14時更新時点）では、国が管理する4水系で渇水対応がとられていました。状況は変わるため、最新情報は国土交通省「渇水情報総合ポータル」で確認してください。', sourceName: '国土交通省「渇水の状況について」', sourceUrl: 'https://www.mlit.go.jp/mizukokudo/mizsei/content/002049051.pdf' },
+  'ダム貯水率': { summary: 'ダム貯水率は、貯めることができる容量に対する現在の貯水量の比率です。多目的ダムは洪水期に水位を下げるため、季節で基準容量が異なります。個別ダムの最新貯水率は「川の防災情報」で確認してください。', sourceName: '国土交通省 関東地方整備局「渇水に関する用語と基礎知識」', sourceUrl: 'https://www.ktr.mlit.go.jp/river/bousai/river_bousai00000057.html' },
+  '降水量の推移': { summary: '気象庁アメダスの観測地点1,286件を実データに収録しています。降水量の観測値そのものは未収録で、気象庁の公式ページで確認してください（実測値と推計値を区別するため当サイトでは補完しません）。', sourceName: '気象庁 防災情報', sourceUrl: 'https://www.jma.go.jp/bosai/' },
+  '取水制限の公式情報': { summary: '取水制限は川からの取水量を制限する措置で、例えば取水制限10％は普段の取水量から10％減らすことを指します。実施中の制限率や対象水系は国土交通省・河川管理者の公式発表で確認してください。', sourceName: '国土交通省 関東地方整備局「渇水に関する用語と基礎知識」', sourceUrl: 'https://www.ktr.mlit.go.jp/river/bousai/river_bousai00000057.html' },
+  '給水制限の公式情報': { summary: '給水制限は水道水の給水量を制限する措置で、減圧給水と時間給水の方法があります。実施の有無や対象地域は、水道事業者・自治体の公式発表で確認してください。', sourceName: '国土交通省 関東地方整備局「渇水に関する用語と基礎知識」', sourceUrl: 'https://www.ktr.mlit.go.jp/river/bousai/river_bousai00000057.html' },
+  '節水要請': { summary: '渇水対応中の水系では、取水制限とあわせて節水の呼びかけが行われることがあります（国土交通省の渇水状況資料に佐波川・吉野川水系などでの節水呼びかけが記載）。要請の有無は自治体・水道事業者の公式案内で確認してください。', sourceName: '国土交通省「渇水の状況について」', sourceUrl: 'https://www.mlit.go.jp/mizukokudo/mizsei/content/002049051.pdf' },
+  '過去の渇水記録': { summary: '過去の渇水資料は国土交通省「渇水情報総合ポータル」に掲載されています。当サイトへの過去記録の収録は未実施です（理由：公式資料の利用条件と形式を確認したうえで段階的に取り込むため）。', sourceName: '国土交通省「渇水の状況について」', sourceUrl: 'https://www.mlit.go.jp/mizukokudo/mizsei/content/002049051.pdf' },
+};
+
 const SOURCES = [
   { name: '国土交通省', url: 'https://www.mlit.go.jp/', note: '河川・ダム・水資源の公式情報' },
   { name: '環境省', url: 'https://www.env.go.jp/', note: '水質・水環境の公式情報' },
@@ -108,7 +143,7 @@ function sourceCards(): HTMLElement {
     const card = el('article', 'card');
     const link = el('a', 'button secondary', '公式ページを開く');
     link.href = source.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    card.append(el('h3', '', source.name), el('p', '', source.note), el('p', 'meta', '取得状況：公式ページへのリンク（自動取得は利用条件確認後に段階実装）'), link);
+    card.append(el('h3', '', source.name), el('p', '', source.note), el('p', 'meta', `確認日：${DATA_DATE}／確認状態：公式情報で確認（公式ページへのリンク）`), link);
     grid.append(card);
   }
   return grid;
@@ -167,8 +202,16 @@ function categorySearch(title: string, lead: string, items: string[], placeholde
     const q = search.value.trim();
     for (const item of items.filter((i) => !q || i.includes(q))) {
       const card = el('article', 'card');
-      card.append(el('h3', '', item), el('p', '', '観測・統計情報：未取得（公式ページで確認）'),
-        el('p', 'meta', '出典・更新日時：未確認。実測値・推計値・予測値を区別します。'));
+      const info = CATEGORY_INFO[item];
+      if (info) {
+        const link = el('a', '', info.sourceName);
+        link.href = info.sourceUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
+        const meta = el('p', 'meta', '出典：');
+        meta.append(link, document.createTextNode(`／確認日：${DATA_DATE}／確認状態：公式情報で確認`));
+        card.append(el('h3', '', item), el('p', '', info.summary), meta);
+      } else {
+        card.append(el('h3', '', item), el('p', '', '未確認（理由：公式情報で確認できていないため掲載していません）'));
+      }
       list.append(card);
     }
     if (!list.children.length) list.append(el('p', '', '該当する項目がありません。'));
@@ -316,17 +359,29 @@ function renderRegions(): void {
   search.placeholder = '都道府県名で検索';
   search.setAttribute('aria-label', '都道府県名で検索');
   const list = el('div', 'card-grid');
+  let stats = new Map<string, Record<string, unknown>>();
   const draw = () => {
     list.replaceChildren();
     for (const pref of PREFECTURES.filter((p) => p.includes(search.value.trim()))) {
       const card = el('article', 'card');
-      card.append(el('h3', '', pref), el('p', '', '水資源・河川・上下水道情報：未取得（公式ページで確認）'));
+      const row = stats.get(pref);
+      if (row) {
+        card.append(el('h3', '', pref),
+          el('p', '', `水道普及率：${String(row.rate)}％／下水道処理人口普及率：${String(row.sewerRate)}％／水道箇所数：${fmtNum(row.totalFacilities)}箇所（令和6年度末）`),
+          el('p', 'meta', `出典：国土交通省「水道の基本統計」等／確認日：${DATA_DATE}／確認状態：公式情報で確認`));
+      } else {
+        card.append(el('h3', '', pref), el('p', '', '統計を読み込んでいます…'));
+      }
       list.append(card);
     }
     if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
   };
   search.addEventListener('input', draw);
   draw();
+  loadData(['data/pref-stats.json']).then((rows) => {
+    stats = new Map(rows.map((r) => [String(r.prefecture), r]));
+    draw();
+  }).catch(() => { /* 読み込み失敗時は読み込み中表示のまま */ });
   page.append(search, list);
   root.replaceChildren(page);
 }
