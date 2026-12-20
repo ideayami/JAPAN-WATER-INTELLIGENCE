@@ -16,6 +16,44 @@ const SOURCES = [
   { name: 'e-Stat', url: 'https://www.e-stat.go.jp/', note: '水道・下水道統計' },
 ];
 
+
+const DATA_DATE = '2026-12-20';
+interface DatasetMeta { id: string; title: string; count: number; files: string[]; source: string; sourceUrl: string; period: string; license: string; note: string }
+const DATASETS: DatasetMeta[] = [
+  { id: 'rivers', title: '一級水系一覧', count: 109, files: ['data/rivers109.json'], source: '国土交通省 水文水質データベース「全国109の一級水系」', sourceUrl: 'https://www1.river.go.jp/md-view/contents/info-workbook/transition/doc/national109.md', period: '掲載時点（取得日時点）', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '所管部局別の一覧を表形式に加工して作成。' },
+  { id: 'lakes', title: '湖沼・貯水池（国土数値情報）', count: 556, files: ['data/lakes.json'], source: '国土交通省 国土数値情報ダウンロードサイト 湖沼データ（W09）', sourceUrl: 'https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-W09-v2_2.html', period: 'データ基準年 2005年（平成17年）9月1日時点', license: '使用許諾条件「商用可」（出典表示）', note: '湖沼名・行政区域コード・最大水深・水面標高を抽出し、座標は範囲の中心点に加工。最大水深等が空欄のものは未収録として表示。' },
+  { id: 'osm', title: 'ダム・滝・湧水（OpenStreetMap）', count: 3359, files: ['data/osm-water-1.json','data/osm-water-2.json','data/osm-water-3.json','data/osm-water-4.json'], source: 'OpenStreetMap contributors（Overpass APIで取得）', sourceUrl: 'https://www.openstreetmap.org/copyright', period: 'OSMデータ 2026-12-20時点', license: 'ODbL 1.0（© OpenStreetMap contributors と出典表示）', note: '名称のあるダム1,423件・滝1,226件・湧水710件。日本国外とみられるもの・重複を除外して加工。位置・名称は投稿データのため公式情報ではない。' },
+  { id: 'bathing', title: '水浴場水質調査結果', count: 731, files: ['data/bathing-1.json','data/bathing-2.json','data/bathing-3.json'], source: '環境省「令和8年度 水浴場（開設前）水質調査結果」', sourceUrl: 'https://www.env.go.jp/water/suiyoku_cho/index.html', period: '調査実施 2026年4月上旬〜6月上旬（開設前）', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '冊子PDFの第2表を抽出して加工。判定件数（AA478・A112・B136・C5）は公式集計と一致を確認。市町村名が抽出できなかった65件は未確認と表示。開設前の調査であり現在の水質・遊泳可否を示すものではない。' },
+  { id: 'amedas', title: 'アメダス観測地点', count: 1286, files: ['data/amedas-1.json','data/amedas-2.json','data/amedas-3.json'], source: '気象庁ホームページ（アメダス地点表）', sourceUrl: 'https://www.jma.go.jp/bosai/amedas/', period: '取得日時点の地点表', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '地点名・読み・地点番号・緯度経度・標高を抽出して加工。降水量等の観測値そのものは未収録。' },
+  { id: 'pref', title: '都道府県別 水道・下水道統計', count: 47, files: ['data/pref-stats.json'], source: '国土交通省「水道の基本統計」令和6年度／「令和6年度末の汚水処理人口普及状況」資料2-1', sourceUrl: 'https://www.mlit.go.jp/mizukokudo/watersupply/stf_seisakunitsuite_bunya_topics_bukyoku_kenkou_suido_database_kihon_index.html', period: '令和6年度末（2025年3月31日現在）', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '都道府県別の総人口・現在給水人口・水道普及率・水道の種類別箇所数・下水道処理人口普及率を抽出して加工。' },
+];
+const dataCache = new Map<string, Promise<Record<string, unknown>[]>>();
+function loadData(files: string[]): Promise<Record<string, unknown>[]> {
+  const key = files.join(',');
+  let cached = dataCache.get(key);
+  if (!cached) {
+    cached = Promise.all(files.map(async (file) => {
+      const res = await fetch(file);
+      if (!res.ok) throw new Error(`データ取得に失敗しました（${res.status}）`);
+      return (await res.json()) as Record<string, unknown>[];
+    })).then((parts) => parts.flat());
+    dataCache.set(key, cached);
+  }
+  return cached;
+}
+function fmtNum(value: unknown): string {
+  return typeof value === 'number' ? value.toLocaleString('ja-JP') : String(value ?? '未確認');
+}
+function datasetNote(meta: DatasetMeta): HTMLElement {
+  const box = el('div', 'card');
+  const link = el('a', '', meta.source);
+  link.href = meta.sourceUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
+  box.append(el('p', 'meta', `収録件数：${meta.count.toLocaleString('ja-JP')}件／取得日：${DATA_DATE}／対象期間・基準時点：${meta.period}`),
+    el('p', 'meta', '出典：'), el('p', 'meta', `利用条件：${meta.license}`), el('p', 'meta', `加工・注意：${meta.note}`));
+  box.children[1]?.append(link);
+  return box;
+}
+
 interface Bookmark { title: string; kind: string; note: string }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
@@ -31,6 +69,7 @@ app.innerHTML = `
       <a class="site-logo" href="#/">JAPAN WATER INTELLIGENCE</a>
       <nav class="site-nav" aria-label="メインナビゲーション">
         <a href="#/">トップ</a>
+        <a href="#/data">実データ</a>
         <a href="#/rivers">河川・ダム</a>
         <a href="#/water">水道・下水道</a>
         <a href="#/quality">水質</a>
@@ -98,6 +137,20 @@ function renderHome(): void {
     grid.append(card);
   }
   page.append(grid);
+  page.append(el('h2', '', '収録している実データ'));
+  const stats = el('div', 'card-grid');
+  const total = DATASETS.reduce((sum, d) => sum + d.count, 0);
+  const totalCard = el('article', 'card stat-card');
+  totalCard.append(el('p', 'stat-value', total.toLocaleString('ja-JP')), el('p', 'stat-label', `実データ総件数（${DATASETS.length}データセット・取得日 ${DATA_DATE}）`));
+  stats.append(totalCard);
+  for (const d of DATASETS) {
+    const card = el('article', 'card stat-card');
+    const link = el('a', 'button secondary', '一覧・検索を開く');
+    link.href = `#/data/${d.id}`;
+    card.append(el('p', 'stat-value', d.count.toLocaleString('ja-JP')), el('p', 'stat-label', d.title), link);
+    stats.append(card);
+  }
+  page.append(stats);
   root.replaceChildren(page);
 }
 
@@ -129,10 +182,136 @@ function categorySearch(title: string, lead: string, items: string[], placeholde
   root.replaceChildren(page);
 }
 
+
+interface Column { key: string; label: string; format?: (v: unknown, row: Record<string, unknown>) => string }
+const DATA_COLUMNS: Record<string, Column[]> = {
+  rivers: [{ key: 'name', label: '水系名' }, { key: 'bureau', label: '所管部局' }],
+  lakes: [
+    { key: 'name', label: '湖沼名' }, { key: 'prefecture', label: '都道府県' },
+    { key: 'maxDepth', label: '最大水深(m)', format: (v) => (v == null ? '未収録' : String(v)) },
+    { key: 'surfaceElevation', label: '水面標高(m)', format: (v) => (v == null ? '未収録' : String(v)) },
+    { key: 'lat', label: '緯度（中心点）' }, { key: 'lon', label: '経度（中心点）' },
+  ],
+  osm: [
+    { key: 'name', label: '名称' }, { key: 'kind', label: '種類' },
+    { key: 'height', label: '高さ(m)', format: (v) => (v == null ? '未収録' : String(v)) },
+    { key: 'elevation', label: '標高(m)', format: (v) => (v == null ? '未収録' : String(v)) },
+    { key: 'lat', label: '緯度' }, { key: 'lon', label: '経度' },
+  ],
+  bathing: [
+    { key: 'name', label: '水浴場名' }, { key: 'prefecture', label: '都道府県' },
+    { key: 'municipality', label: '市町村', format: (v) => (v ? String(v) : '未確認') },
+    { key: 'waterArea', label: '水域名', format: (v) => (v ? String(v) : '未確認') },
+    { key: 'waterType', label: '水域区分' }, { key: 'judgment', label: '判定（開設前）' },
+    { key: 'coliformAvg', label: 'ふん便性大腸菌群数 平均(個/100mL)' },
+    { key: 'codAvg', label: 'COD 平均(mg/L)' }, { key: 'transparencyAvg', label: '透明度 平均(m)' },
+  ],
+  amedas: [
+    { key: 'name', label: '地点名' }, { key: 'kana', label: '読み' }, { key: 'code', label: '地点番号' },
+    { key: 'alt', label: '標高(m)' }, { key: 'lat', label: '緯度' }, { key: 'lon', label: '経度' },
+  ],
+  pref: [
+    { key: 'prefecture', label: '都道府県' },
+    { key: 'rate', label: '水道普及率(%)' }, { key: 'sewerRate', label: '下水道処理人口普及率(%)' },
+    { key: 'population', label: '総人口(人)', format: fmtNum }, { key: 'served', label: '現在給水人口(人)', format: fmtNum },
+    { key: 'upper', label: '上水道給水人口(人)', format: fmtNum }, { key: 'simple', label: '簡易水道給水人口(人)', format: fmtNum },
+    { key: 'totalFacilities', label: '水道箇所数 合計', format: fmtNum },
+    { key: 'upperFacilities', label: '上水道箇所数', format: fmtNum }, { key: 'simpleFacilities', label: '簡易水道箇所数', format: fmtNum },
+    { key: 'dedicatedFacilities', label: '専用水道箇所数', format: fmtNum },
+  ],
+};
+const DATA_FILTER: Record<string, { key: string; label: string }> = {
+  rivers: { key: 'bureau', label: '所管部局で絞り込み' },
+  lakes: { key: 'prefecture', label: '都道府県で絞り込み' },
+  osm: { key: 'kind', label: '種類で絞り込み' },
+  bathing: { key: 'judgment', label: '判定で絞り込み' },
+  amedas: { key: 'type', label: '地点種別で絞り込み' },
+  pref: { key: 'prefecture', label: '都道府県で絞り込み' },
+};
+
+function renderData(datasetId: string): void {
+  const meta: DatasetMeta = DATASETS.find((d) => d.id === datasetId) ?? (DATASETS[0] as DatasetMeta);
+  const page = el('section', '');
+  page.append(el('h1', '', `実データ：${meta.title}`), notice());
+  const tabs = el('div', 'tab-row');
+  for (const d of DATASETS) {
+    const tab = el('a', 'button secondary', `${d.title}（${d.count.toLocaleString('ja-JP')}件）`);
+    tab.href = `#/data/${d.id}`;
+    tab.setAttribute('aria-pressed', String(d.id === meta.id));
+    tabs.append(tab);
+  }
+  page.append(tabs, datasetNote(meta));
+  const toolbar = el('div', 'toolbar');
+  const search = el('input', 'input');
+  search.placeholder = '名称・都道府県・キーワードで検索';
+  search.setAttribute('aria-label', '実データを検索');
+  const filter = el('select', 'input');
+  filter.setAttribute('aria-label', (DATA_FILTER[meta.id] as { key: string; label: string }).label);
+  const sort = el('select', 'input');
+  sort.setAttribute('aria-label', '並び替え');
+  const sortOptions: Array<[string, string]> = meta.id === 'pref'
+    ? [['', '都道府県順'], ['rate', '水道普及率の高い順'], ['sewerRate', '下水道普及率の高い順'], ['population', '総人口の多い順']]
+    : [['', '収録順'], ['name', '名称順']];
+  for (const [value, label] of sortOptions) {
+    const opt = el('option', '', label); opt.value = value; sort.append(opt);
+  }
+  toolbar.append(search, filter, sort);
+  const status = el('p', 'meta', 'データを読み込んでいます…');
+  const wrap = el('div', 'data-table-wrap');
+  const more = el('button', 'button secondary', 'さらに100件表示');
+  more.type = 'button';
+  page.append(toolbar, status, wrap, more);
+  root.replaceChildren(page);
+
+  let rows: Record<string, unknown>[] = [];
+  let shown = 100;
+  const draw = () => {
+    const q = search.value.trim();
+    const f = filter.value;
+    const filterKey = (DATA_FILTER[meta.id] as { key: string; label: string }).key;
+    let filtered = rows.filter((row) =>
+      (!f || String(row[filterKey] ?? '') === f) &&
+      (!q || Object.values(row).some((v) => String(v ?? '').includes(q))));
+    if (sort.value === 'name') filtered = [...filtered].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), 'ja'));
+    else if (sort.value) filtered = [...filtered].sort((a, b) => Number(b[sort.value] ?? 0) - Number(a[sort.value] ?? 0));
+    status.textContent = `該当 ${filtered.length.toLocaleString('ja-JP')}件中 ${Math.min(shown, filtered.length).toLocaleString('ja-JP')}件を表示（全${rows.length.toLocaleString('ja-JP')}件）`;
+    const table = el('table', 'data-table');
+    const thead = el('thead'); const headRow = el('tr');
+    for (const col of (DATA_COLUMNS[meta.id] as Column[])) headRow.append(el('th', '', col.label));
+    thead.append(headRow);
+    const tbody = el('tbody');
+    for (const row of filtered.slice(0, shown)) {
+      const tr = el('tr');
+      for (const col of (DATA_COLUMNS[meta.id] as Column[])) {
+        tr.append(el('td', '', col.format ? col.format(row[col.key], row) : String(row[col.key] ?? '未確認')));
+      }
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    wrap.replaceChildren(table);
+    more.style.display = filtered.length > shown ? '' : 'none';
+  };
+  more.addEventListener('click', () => { shown += 100; draw(); });
+  search.addEventListener('input', () => { shown = 100; draw(); });
+  filter.addEventListener('change', () => { shown = 100; draw(); });
+  sort.addEventListener('change', () => { shown = 100; draw(); });
+  loadData(meta.files).then((data) => {
+    rows = data;
+    const values = [...new Set(rows.map((r) => String(r[(DATA_FILTER[meta.id] as { key: string; label: string }).key] ?? '')).filter(Boolean))];
+    const all = el('option', '', (DATA_FILTER[meta.id] as { key: string; label: string }).label + '（すべて）'); all.value = '';
+    filter.append(all);
+    for (const v of values) { const opt = el('option', '', v); opt.value = v; filter.append(opt); }
+    draw();
+  }).catch((error: Error) => { status.textContent = `未取得：${error.message}`; more.style.display = 'none'; });
+}
+
 function renderRegions(): void {
   const page = el('section', '');
   page.append(el('h1', '', '地域別水資源情報'), notice(),
-    el('p', '', 'データが取得できない地域は未収録であることを明示します。行政区域と流域・水道事業区域は別々に管理します。'));
+    el('p', '', 'データが取得できない地域は未収録であることを明示します。行政区域と流域・水道事業区域は別々に管理します。都道府県別の水道普及率・下水道普及率などの実データは「都道府県別 水道・下水道統計」で検索・並び替えできます。'));
+  const statsLink = el('a', 'button secondary', '都道府県別 水道・下水道統計（47件）を開く');
+  statsLink.href = '#/data/pref';
+  page.append(statsLink);
   const search = el('input', 'input');
   search.placeholder = '都道府県名で検索';
   search.setAttribute('aria-label', '都道府県名で検索');
@@ -228,8 +407,15 @@ function renderAi(): void {
 function renderSources(): void {
   const page = el('section', '');
   page.append(el('h1', '', 'データソース・更新状況'), notice(),
-    el('p', '', '国土交通省、環境省、気象庁、自治体の公開データを優先して調査します。ライセンスと取得制限を確認し、無断スクレイピングはしません。'),
-    sourceCards());
+    el('p', '', '国土交通省、環境省、気象庁、自治体の公開データを優先して調査します。ライセンスと取得制限を確認し、無断スクレイピングはしません。利用条件が確認できないデータは取り込まず、公式ページへのリンクに留めます（例：国土数値情報の河川・ダムデータは使用許諾条件が「非商用」のため未収録）。'));
+  for (const d of DATASETS) {
+    const card = el('article', 'card');
+    const link = el('a', 'button secondary', '一覧・検索を開く');
+    link.href = `#/data/${d.id}`;
+    card.append(el('h3', '', `${d.title}（${d.count.toLocaleString('ja-JP')}件）`), datasetNote(d), link);
+    page.append(card);
+  }
+  page.append(el('h2', '', '公式情報源リンク'), sourceCards());
   root.replaceChildren(page);
 }
 
@@ -244,7 +430,8 @@ function renderAbout(): void {
 
 function route(): void {
   const hash = location.hash;
-  if (hash.startsWith('#/rivers')) categorySearch('河川・ダム情報', '公開されている範囲の情報のみを取り扱います。', RIVERS, '河川・ダムで検索（例：ダム）');
+  if (hash.startsWith('#/data')) renderData(hash.split('/')[2] ?? 'rivers');
+  else if (hash.startsWith('#/rivers')) categorySearch('河川・ダム情報', '公開されている範囲の情報のみを取り扱います。', RIVERS, '河川・ダムで検索（例：ダム）');
   else if (hash.startsWith('#/water')) categorySearch('水道・下水道情報', '水道料金は口径・使用量・地域・料金体系などの条件を明示して比較します。', WATER, '上下水道で検索（例：料金）');
   else if (hash.startsWith('#/quality')) categorySearch('水質情報', '水質基準・環境基準・検査項目の違いを区別して表示します。', QUALITY, '水質で検索（例：河川）');
   else if (hash.startsWith('#/drought')) categorySearch('渇水・水害情報', '渇水情報は公式発表・観測値・推計を分けて表示します。', DROUGHT, '渇水で検索（例：貯水率）');
