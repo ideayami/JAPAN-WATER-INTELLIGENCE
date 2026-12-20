@@ -13,3 +13,18 @@ test('公的情報源リンクがある', () => {
 test('公開サイトにGit情報がない', () => {
   assert.doesNotMatch(main, /github/i);
 });
+import { readFileSync as readJson } from 'node:fs';
+const load = (name) => JSON.parse(readJson(new URL(`../public/data/${name}`, import.meta.url), 'utf8'));
+test('実データ件数', () => {
+  assert.equal(load('rivers109.json').length, 109);
+  assert.equal(load('lakes.json').length, 556);
+  assert.equal([1,2,3,4].reduce((n,i)=>n+load(`osm-water-${i}.json`).length,0), 3359);
+  assert.equal([1,2,3].reduce((n,i)=>n+load(`bathing-${i}.json`).length,0), 731);
+  assert.equal([1,2,3].reduce((n,i)=>n+load(`amedas-${i}.json`).length,0), 1286);
+  assert.equal(load('pref-stats.json').length, 47);
+});
+test('出典・利用条件表示がある', () => {
+  assert.match(main, /PDL1\.0/);
+  assert.match(main, /ODbL/);
+  assert.match(main, /取得日/);
+});
