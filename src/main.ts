@@ -61,6 +61,9 @@ const DATASETS: DatasetMeta[] = [
   { id: 'bathing', title: '水浴場水質調査結果', count: 731, files: ['data/bathing-1.json','data/bathing-2.json','data/bathing-3.json'], source: '環境省「令和8年度 水浴場（開設前）水質調査結果」', sourceUrl: 'https://www.env.go.jp/water/suiyoku_cho/index.html', period: '調査実施 2026年4月上旬〜6月上旬（開設前）', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '冊子PDFの第2表を抽出して加工。判定件数（AA478・A112・B136・C5）は公式集計と一致を確認。市町村名が抽出できなかった65件は未確認と表示。開設前の調査であり現在の水質・遊泳可否を示すものではない。' },
   { id: 'amedas', title: 'アメダス観測地点', count: 1286, files: ['data/amedas-1.json','data/amedas-2.json','data/amedas-3.json'], source: '気象庁ホームページ（アメダス地点表）', sourceUrl: 'https://www.jma.go.jp/bosai/amedas/', period: '取得日時点の地点表', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '地点名・読み・地点番号・緯度経度・標高を抽出して加工。降水量等の観測値そのものは未収録。' },
   { id: 'pref', title: '都道府県別 水道・下水道統計', count: 47, files: ['data/pref-stats.json'], source: '国土交通省「水道の基本統計」令和6年度／「令和6年度末の汚水処理人口普及状況」資料2-1', sourceUrl: 'https://www.mlit.go.jp/mizukokudo/watersupply/stf_seisakunitsuite_bunya_topics_bukyoku_kenkou_suido_database_kihon_index.html', period: '令和6年度末（2025年3月31日現在）', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '都道府県別の総人口・現在給水人口・水道普及率・水道の種類別箇所数・下水道処理人口普及率を抽出して加工。' },
+  { id: 'stats', title: '水道・下水道の長期統計（統計ダッシュボード）', count: 10805, files: ['data/stats-1.json','data/stats-2.json','data/stats-3.json','data/stats-4.json','data/stats-5.json','data/stats-6.json','data/stats-7.json','data/stats-8.json','data/stats-9.json','data/stats-10.json','data/stats-11.json','data/stats-12.json'], source: '総務省統計局 統計ダッシュボード（社会・人口統計体系）分野「水」13指標', sourceUrl: 'https://dashboard.e-stat.go.jp/', period: '2000年〜2024年（指標により開始年・最新年が異なる）', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '全国＋47都道府県の年次実測・公表値を表形式に加工。2000年以降を収録し、欠損（データが得られない年・地域）は収録せず架空数値で補完していない。推計・予測値は含まない。' },
+  { id: 'meisui', title: '名水百選・平成の名水百選', count: 200, files: ['data/meisui.json'], source: '環境省 水環境総合情報サイト「名水百選」「平成の名水百選」名水一覧', sourceUrl: 'https://water-pub.env.go.jp/water-pub/mizu-site/meisui/list/index.html', period: '名水百選 1985年（昭和60年）選定100件／平成の名水百選 2008年（平成20年）選定100件', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '名称・都道府県・市町村を一覧から抽出して加工。選定は飲用に適することを保証するものではない（環境省明記）。飲用する場合は所在自治体に確認すること。' },
+  { id: 'catalog', title: '水関連オープンデータ目録（e-Gov）', count: 80, files: ['data/catalog.json'], source: 'デジタル庁 e-Govデータポータル（data.go.jp）メタデータAPI', sourceUrl: 'https://data.e-gov.go.jp/data/api_guide', period: '取得日時点（更新日の新しい順に抽出）', license: 'メタデータはPDL1.0。本体データの利用条件はデータセットごとに個別確認が必要', note: 'タイトルに水道・河川・水質・ダム・下水道・水資源を含むデータセットのメタデータのみ収録。本体は収録せず、各URL先で利用条件を確認すること。' },
 ];
 const dataCache = new Map<string, Promise<Record<string, unknown>[]>>();
 function loadData(files: string[]): Promise<Record<string, unknown>[]> {
@@ -262,6 +265,18 @@ const DATA_COLUMNS: Record<string, Column[]> = {
     { key: 'upperFacilities', label: '上水道箇所数', format: fmtNum }, { key: 'simpleFacilities', label: '簡易水道箇所数', format: fmtNum },
     { key: 'dedicatedFacilities', label: '専用水道箇所数', format: fmtNum },
   ],
+  stats: [
+    { key: 'name', label: '指標名' }, { key: 'prefecture', label: '地域' },
+    { key: 'year', label: '年' }, { key: 'value', label: '値（実測・公表値）', format: fmtNum }, { key: 'unit', label: '単位' },
+  ],
+  meisui: [
+    { key: 'name', label: '名水名' }, { key: 'prefecture', label: '都道府県' },
+    { key: 'municipality', label: '市町村' }, { key: 'kind', label: '選定区分' }, { key: 'year', label: '選定年' },
+  ],
+  catalog: [
+    { key: 'name', label: 'データセット名' }, { key: 'organization', label: '提供機関' },
+    { key: 'kind', label: '分野' }, { key: 'updated', label: 'メタデータ更新日' }, { key: 'url', label: 'URL' },
+  ],
 };
 const DATA_FILTER: Record<string, { key: string; label: string }> = {
   rivers: { key: 'bureau', label: '所管部局で絞り込み' },
@@ -270,6 +285,9 @@ const DATA_FILTER: Record<string, { key: string; label: string }> = {
   bathing: { key: 'judgment', label: '判定で絞り込み' },
   amedas: { key: 'type', label: '地点種別で絞り込み' },
   pref: { key: 'prefecture', label: '都道府県で絞り込み' },
+  stats: { key: 'name', label: '指標で絞り込み' },
+  meisui: { key: 'kind', label: '選定区分で絞り込み' },
+  catalog: { key: 'kind', label: '分野で絞り込み' },
 };
 
 function renderData(datasetId: string): void {

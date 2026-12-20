@@ -22,6 +22,9 @@ test('実データ件数', () => {
   assert.equal([1,2,3].reduce((n,i)=>n+load(`bathing-${i}.json`).length,0), 731);
   assert.equal([1,2,3].reduce((n,i)=>n+load(`amedas-${i}.json`).length,0), 1286);
   assert.equal(load('pref-stats.json').length, 47);
+  assert.equal(Array.from({length:12},(_,i)=>i+1).reduce((n,i)=>n+load(`stats-${i}.json`).length,0), 10805);
+  assert.equal(load('meisui.json').length, 200);
+  assert.equal(load('catalog.json').length, 80);
 });
 test('出典・利用条件表示がある', () => {
   assert.match(main, /PDL1\.0/);
