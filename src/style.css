@@ -36,3 +36,17 @@ body { margin:0; font-family: system-ui, -apple-system, "Hiragino Kaku Gothic Pr
 .toolbar .input{flex:1 1 220px;width:auto}
 .tab-row{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
 .tab-row .button[aria-pressed="true"]{outline:3px solid #93c5fd}
+
+.chart-card{padding:12px}
+.chart-svg{width:100%;height:auto;display:block}
+.chart-bg{fill:#eef6ff}
+.map-point{fill:#1d4ed8;opacity:.55}
+.chart-line{fill:none;stroke:#1d4ed8;stroke-width:2.5}
+.chart-point{fill:#1d4ed8}
+.chart-axis{fill:#5b6b7a;font-size:13px}
+.bar-row{display:grid;grid-template-columns:5.5em 1fr 7em;gap:10px;align-items:center;padding:3px 0}
+.bar-label{font-size:.92rem}
+.bar-outer{background:#e8eef5;border-radius:6px;height:14px;overflow:hidden}
+.bar-inner{background:#1d4ed8;height:100%}
+.bar-value{font-size:.92rem;text-align:right}
+@media (max-width:560px){.bar-row{grid-template-columns:4.5em 1fr 6em}}

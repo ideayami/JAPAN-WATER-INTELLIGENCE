@@ -108,6 +108,7 @@ app.innerHTML = `
       <nav class="site-nav" aria-label="メインナビゲーション">
         <a href="#/">トップ</a>
         <a href="#/data">実データ</a>
+        <a href="#/charts">グラフ・マップ</a>
         <a href="#/rivers">河川・ダム</a>
         <a href="#/water">水道・下水道</a>
         <a href="#/quality">水質</a>
@@ -162,6 +163,7 @@ function renderHome(): void {
     ['水質情報', '河川・湖沼・地下水の水質', '#/quality'],
     ['渇水・水害情報', '渇水状況・取水制限・洪水関連', '#/drought'],
     ['地域別水資源情報', '47都道府県の水情報', '#/regions'],
+    ['グラフ・マップ', '全国水マップ・長期統計グラフ・都道府県比較', '#/charts'],
     ['ブックマーク', '河川・施設を保存（このブラウザ内）', '#/bookmarks'],
     ['AI水相談', '水資源・水質・渇水の整理補助', '#/ai'],
     ['データソース', '公的情報源と利用条件', '#/sources'],
@@ -366,6 +368,177 @@ function renderData(datasetId: string): void {
   }).catch((error: Error) => { status.textContent = `未取得：${error.message}`; more.style.display = 'none'; });
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svgEl(tag: string, attrs: Record<string, string>): SVGElement {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+
+function renderCharts(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', 'グラフ・マップ'), notice(),
+    el('p', '', '収録済みの実データだけを使って描画します。欠損年は線をつながず、架空数値で補完しません。推計・予測は含みません。'));
+
+  // 1) 全国水マップ（緯度経度のある収録データの散布図）
+  page.append(el('h2', '', '全国水マップ（収録地点の分布）'));
+  const mapMeta: Record<string, { label: string; files: string[]; note: string }> = {
+    lakes: { label: '湖沼・貯水池（556件・国土数値情報、座標は範囲の中心点）', files: ['data/lakes.json'], note: '出典：国土交通省 国土数値情報 湖沼データ（W09）、データ基準年2005年。使用許諾条件「商用可」。' },
+    osm: { label: 'ダム・滝・湧水（3,359件・OpenStreetMap投稿データ）', files: ['data/osm-water-1.json', 'data/osm-water-2.json', 'data/osm-water-3.json', 'data/osm-water-4.json'], note: '出典：© OpenStreetMap contributors（ODbL 1.0）。投稿データのため公式情報ではなく、位置・名称の正確性は保証されません。' },
+    amedas: { label: 'アメダス観測地点（1,286件・気象庁）', files: ['data/amedas-1.json', 'data/amedas-2.json', 'data/amedas-3.json'], note: '出典：気象庁ホームページ（アメダス地点表）、PDL1.0。観測値そのものは未収録です。' },
+  };
+  const mapSelect = el('select', 'input');
+  mapSelect.setAttribute('aria-label', 'マップに表示するデータ');
+  for (const [id, m] of Object.entries(mapMeta)) { const o = el('option', '', m.label); o.value = id; mapSelect.append(o); }
+  const mapStatus = el('p', 'meta', 'データを読み込んでいます…');
+  const mapWrap = el('div', 'card chart-card');
+  const mapNote = el('p', 'meta', '');
+  page.append(mapSelect, mapStatus, mapWrap, mapNote,
+    el('p', 'meta', '緯度経度をそのまま平面に置いた概略図です（地図タイルは使用していません）。距離・面積の測定や航行、防災判断には使えません。緊急時は気象庁・自治体の公式情報を優先してください。'));
+  const drawMap = () => {
+    const meta = mapMeta[mapSelect.value] as { label: string; files: string[]; note: string };
+    mapNote.textContent = `${meta.note}／取得日：${DATA_DATE}`;
+    mapStatus.textContent = 'データを読み込んでいます…';
+    loadData(meta.files).then((rows) => {
+      const W = 720; const H = 640; const lonMin = 122; const lonMax = 146.5; const latMin = 23.5; const latMax = 46;
+      const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart-svg', role: 'img', 'aria-label': meta.label });
+      svg.append(svgEl('rect', { x: '0', y: '0', width: String(W), height: String(H), class: 'chart-bg' }));
+      let plotted = 0; let excluded = 0;
+      for (const row of rows) {
+        const lat = Number(row.lat); const lon = Number(row.lon);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || lon < lonMin || lon > lonMax || lat < latMin || lat > latMax) { excluded += 1; continue; }
+        const cx = ((lon - lonMin) / (lonMax - lonMin)) * W;
+        const cy = H - ((lat - latMin) / (latMax - latMin)) * H;
+        const circle = svgEl('circle', { cx: cx.toFixed(1), cy: cy.toFixed(1), r: '2.2', class: 'map-point' });
+        const title = svgEl('title', {});
+        title.textContent = `${String(row.name ?? '名称未確認')}${row.kind ? `（${String(row.kind)}）` : ''} 緯度${lat} 経度${lon}`;
+        circle.append(title);
+        svg.append(circle);
+        plotted += 1;
+      }
+      mapWrap.replaceChildren(svg);
+      mapStatus.textContent = `表示 ${plotted.toLocaleString('ja-JP')}件（全${rows.length.toLocaleString('ja-JP')}件）${excluded ? `／表示範囲外のため未表示 ${excluded}件（例：南鳥島など遠方離島）` : ''}。点にカーソルを合わせると名称が出ます。`;
+    }).catch((error: Error) => { mapStatus.textContent = `未取得：${error.message}`; });
+  };
+  mapSelect.addEventListener('change', drawMap);
+  drawMap();
+
+  // 2) 長期統計グラフ（統計ダッシュボード13指標）
+  page.append(el('h2', '', '水道・下水道の長期統計グラフ'));
+  const indSelect = el('select', 'input'); indSelect.setAttribute('aria-label', '指標を選択');
+  const regionSelect = el('select', 'input'); regionSelect.setAttribute('aria-label', '地域を選択');
+  const lineToolbar = el('div', 'toolbar'); lineToolbar.append(indSelect, regionSelect);
+  const lineStatus = el('p', 'meta', 'データを読み込んでいます…');
+  const lineWrap = el('div', 'card chart-card');
+  page.append(lineToolbar, lineStatus, lineWrap,
+    el('p', 'meta', `出典：総務省統計局 統計ダッシュボード（社会・人口統計体系）分野「水」13指標、PDL1.0／取得日：${DATA_DATE}。年次実測・公表値のみで、推計・予測は含みません。欠損年は線を切って表示します。`));
+  let statsRows: Record<string, unknown>[] = [];
+  const drawLine = () => {
+    const series = statsRows
+      .filter((r) => String(r.name) === indSelect.value && String(r.prefecture) === regionSelect.value)
+      .map((r) => ({ year: Number(r.year), value: Number(r.value), unit: String(r.unit ?? '') }))
+      .filter((d) => Number.isFinite(d.year) && Number.isFinite(d.value))
+      .sort((a, b) => a.year - b.year);
+    if (!series.length) { lineStatus.textContent = '該当するデータが未収録です。'; lineWrap.replaceChildren(); return; }
+    const first = series[0] as { year: number; value: number; unit: string };
+    const last = series[series.length - 1] as { year: number; value: number; unit: string };
+    const years = new Set(series.map((d) => d.year));
+    const missing: number[] = [];
+    for (let y = first.year; y <= last.year; y += 1) if (!years.has(y)) missing.push(y);
+    const diff = last.value - first.value;
+    lineStatus.textContent = `${regionSelect.value}「${indSelect.value}」：${first.year}年 ${fmtNum(first.value)}${first.unit} → ${last.year}年 ${fmtNum(last.value)}${last.unit}（差 ${diff >= 0 ? '+' : ''}${fmtNum(Math.round(diff * 10) / 10)}${last.unit}、収録 ${series.length}年分${missing.length ? `、欠損年：${missing.join('・')}` : '、欠損年なし'}）`;
+    const W = 720; const H = 320; const padL = 90; const padR = 20; const padT = 20; const padB = 40;
+    const minV = Math.min(...series.map((d) => d.value)); const maxV = Math.max(...series.map((d) => d.value));
+    const spanV = maxV - minV || 1; const spanY = Math.max(last.year - first.year, 1);
+    const x = (year: number) => padL + ((year - first.year) / spanY) * (W - padL - padR);
+    const y = (value: number) => padT + (1 - (value - minV) / spanV) * (H - padT - padB);
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart-svg', role: 'img', 'aria-label': `${regionSelect.value} ${indSelect.value} の推移` });
+    svg.append(svgEl('rect', { x: '0', y: '0', width: String(W), height: String(H), class: 'chart-bg' }));
+    const axis = (tx: number, ty: number, text: string, anchor: string) => {
+      const t = svgEl('text', { x: String(tx), y: String(ty), class: 'chart-axis', 'text-anchor': anchor });
+      t.textContent = text; svg.append(t);
+    };
+    axis(padL - 8, y(maxV) + 4, `${fmtNum(maxV)}${last.unit}`, 'end');
+    axis(padL - 8, y(minV) + 4, `${fmtNum(minV)}${last.unit}`, 'end');
+    axis(x(first.year), H - 12, `${first.year}年`, 'middle');
+    if (last.year !== first.year) axis(x(last.year), H - 12, `${last.year}年`, 'middle');
+    let segment: Array<{ year: number; value: number }> = [];
+    const flush = () => {
+      if (segment.length > 1) {
+        svg.append(svgEl('polyline', { points: segment.map((d) => `${x(d.year).toFixed(1)},${y(d.value).toFixed(1)}`).join(' '), class: 'chart-line' }));
+      }
+      segment = [];
+    };
+    for (const d of series) {
+      const prev = segment[segment.length - 1];
+      if (prev && d.year !== prev.year + 1) flush();
+      segment.push(d);
+    }
+    flush();
+    for (const d of series) {
+      const circle = svgEl('circle', { cx: x(d.year).toFixed(1), cy: y(d.value).toFixed(1), r: '3', class: 'chart-point' });
+      const title = svgEl('title', {});
+      title.textContent = `${d.year}年 ${fmtNum(d.value)}${d.unit}（実測・公表値）`;
+      circle.append(title);
+      svg.append(circle);
+    }
+    lineWrap.replaceChildren(svg);
+  };
+  indSelect.addEventListener('change', drawLine);
+  regionSelect.addEventListener('change', drawLine);
+  const statsMeta = DATASETS.find((d) => d.id === 'stats') as DatasetMeta;
+  loadData(statsMeta.files).then((rows) => {
+    statsRows = rows;
+    for (const name of [...new Set(rows.map((r) => String(r.name)))]) { const o = el('option', '', name); o.value = name; indSelect.append(o); }
+    const regions = [...new Set(rows.map((r) => String(r.prefecture)))].sort((a, b) => (a === '全国' ? -1 : b === '全国' ? 1 : PREFECTURES.indexOf(a) - PREFECTURES.indexOf(b)));
+    for (const name of regions) { const o = el('option', '', name); o.value = name; regionSelect.append(o); }
+    indSelect.value = '上水道給水人口比率（2012－）';
+    regionSelect.value = '全国';
+    drawLine();
+  }).catch((error: Error) => { lineStatus.textContent = `未取得：${error.message}`; });
+
+  // 3) 都道府県比較（普及率）
+  page.append(el('h2', '', '都道府県別 普及率の比較（令和6年度末）'));
+  const metricSelect = el('select', 'input');
+  metricSelect.setAttribute('aria-label', '比較する指標');
+  for (const [value, label] of [['rate', '水道普及率（高い順）'], ['sewerRate', '下水道処理人口普及率（高い順）'], ['gap', '水道普及率と下水道普及率の差（大きい順）']] as Array<[string, string]>) {
+    const o = el('option', '', label); o.value = value; metricSelect.append(o);
+  }
+  const barStatus = el('p', 'meta', 'データを読み込んでいます…');
+  const barWrap = el('div', 'card');
+  page.append(metricSelect, barStatus, barWrap,
+    el('p', 'meta', `出典：国土交通省「水道の基本統計」令和6年度／「令和6年度末の汚水処理人口普及状況」、PDL1.0／取得日：${DATA_DATE}。水道料金の比較は事業者ごとの公式料金表の確認が必要なため未収録です（未確認）。`));
+  let prefRows: Record<string, unknown>[] = [];
+  const drawBars = () => {
+    const valueOf = (r: Record<string, unknown>) => metricSelect.value === 'gap'
+      ? Math.round((Number(r.rate) - Number(r.sewerRate)) * 10) / 10
+      : Number(r[metricSelect.value]);
+    const sorted = [...prefRows].sort((a, b) => valueOf(b) - valueOf(a));
+    const max = Math.max(...sorted.map(valueOf), 1);
+    barWrap.replaceChildren();
+    for (const row of sorted) {
+      const v = valueOf(row);
+      const line = el('div', 'bar-row');
+      const barOuter = el('div', 'bar-outer');
+      const barInner = el('div', 'bar-inner');
+      barInner.style.width = `${Math.max((v / max) * 100, 0)}%`;
+      barOuter.append(barInner);
+      line.append(el('span', 'bar-label', String(row.prefecture)), barOuter,
+        el('span', 'bar-value', metricSelect.value === 'gap' ? `${v}ポイント` : `${v}％`));
+      barWrap.append(line);
+    }
+    const top = sorted[0]; const bottom = sorted[sorted.length - 1];
+    if (top && bottom) {
+      barStatus.textContent = `47都道府県を表示。最高：${String(top.prefecture)} ${valueOf(top)}${metricSelect.value === 'gap' ? 'ポイント' : '％'}／最低：${String(bottom.prefecture)} ${valueOf(bottom)}${metricSelect.value === 'gap' ? 'ポイント' : '％'}（令和6年度末の公表値）`;
+    }
+  };
+  metricSelect.addEventListener('change', drawBars);
+  loadData(['data/pref-stats.json']).then((rows) => { prefRows = rows; drawBars(); })
+    .catch((error: Error) => { barStatus.textContent = `未取得：${error.message}`; });
+
+  root.replaceChildren(page);
+}
+
 function renderRegions(): void {
   const page = el('section', '');
   page.append(el('h1', '', '地域別水資源情報'), notice(),
@@ -508,6 +681,7 @@ function route(): void {
   else if (hash.startsWith('#/water')) categorySearch('水道・下水道情報', '水道料金は口径・使用量・地域・料金体系などの条件を明示して比較します。', WATER, '上下水道で検索（例：料金）');
   else if (hash.startsWith('#/quality')) categorySearch('水質情報', '水質基準・環境基準・検査項目の違いを区別して表示します。', QUALITY, '水質で検索（例：河川）');
   else if (hash.startsWith('#/drought')) categorySearch('渇水・水害情報', '渇水情報は公式発表・観測値・推計を分けて表示します。', DROUGHT, '渇水で検索（例：貯水率）');
+  else if (hash.startsWith('#/charts')) renderCharts();
   else if (hash.startsWith('#/regions')) renderRegions();
   else if (hash.startsWith('#/bookmarks')) renderBookmarks();
   else if (hash.startsWith('#/ai')) renderAi();

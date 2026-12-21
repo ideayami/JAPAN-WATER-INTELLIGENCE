@@ -31,3 +31,11 @@ test('出典・利用条件表示がある', () => {
   assert.match(main, /ODbL/);
   assert.match(main, /取得日/);
 });
+
+test('グラフ・マップ画面がある', () => {
+  assert.match(main, /全国水マップ/);
+  assert.match(main, /長期統計グラフ/);
+  assert.match(main, /普及率の比較/);
+  assert.match(main, /欠損年は線を切って/);
+  assert.match(main, /#\/charts/);
+});
