@@ -53,7 +53,7 @@ const SOURCES = [
 
 
 const DATA_DATE = '2026-12-20';
-interface DatasetMeta { id: string; title: string; count: number; files: string[]; source: string; sourceUrl: string; period: string; license: string; note: string }
+interface DatasetMeta { id: string; title: string; count: number; files: string[]; source: string; sourceUrl: string; period: string; license: string; note: string; fetched?: string }
 const DATASETS: DatasetMeta[] = [
   { id: 'rivers', title: '一級水系一覧', count: 109, files: ['data/rivers109.json'], source: '国土交通省 水文水質データベース「全国109の一級水系」', sourceUrl: 'https://www1.river.go.jp/md-view/contents/info-workbook/transition/doc/national109.md', period: '掲載時点（取得日時点）', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '所管部局別の一覧を表形式に加工して作成。' },
   { id: 'lakes', title: '湖沼・貯水池（国土数値情報）', count: 556, files: ['data/lakes.json'], source: '国土交通省 国土数値情報ダウンロードサイト 湖沼データ（W09）', sourceUrl: 'https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-W09-v2_2.html', period: 'データ基準年 2005年（平成17年）9月1日時点', license: '使用許諾条件「商用可」（出典表示）', note: '湖沼名・行政区域コード・最大水深・水面標高を抽出し、座標は範囲の中心点に加工。最大水深等が空欄のものは未収録として表示。' },
@@ -63,7 +63,7 @@ const DATASETS: DatasetMeta[] = [
   { id: 'pref', title: '都道府県別 水道・下水道統計', count: 47, files: ['data/pref-stats.json'], source: '国土交通省「水道の基本統計」令和6年度／「令和6年度末の汚水処理人口普及状況」資料2-1', sourceUrl: 'https://www.mlit.go.jp/mizukokudo/watersupply/stf_seisakunitsuite_bunya_topics_bukyoku_kenkou_suido_database_kihon_index.html', period: '令和6年度末（2025年3月31日現在）', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '都道府県別の総人口・現在給水人口・水道普及率・水道の種類別箇所数・下水道処理人口普及率を抽出して加工。' },
   { id: 'stats', title: '水道・下水道の長期統計（統計ダッシュボード）', count: 10805, files: ['data/stats-1.json','data/stats-2.json','data/stats-3.json','data/stats-4.json','data/stats-5.json','data/stats-6.json','data/stats-7.json','data/stats-8.json','data/stats-9.json','data/stats-10.json','data/stats-11.json','data/stats-12.json'], source: '総務省統計局 統計ダッシュボード（社会・人口統計体系）分野「水」13指標', sourceUrl: 'https://dashboard.e-stat.go.jp/', period: '2000年〜2024年（指標により開始年・最新年が異なる）', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '全国＋47都道府県の年次実測・公表値を表形式に加工。2000年以降を収録し、欠損（データが得られない年・地域）は収録せず架空数値で補完していない。推計・予測値は含まない。' },
   { id: 'meisui', title: '名水百選・平成の名水百選', count: 200, files: ['data/meisui.json'], source: '環境省 水環境総合情報サイト「名水百選」「平成の名水百選」名水一覧', sourceUrl: 'https://water-pub.env.go.jp/water-pub/mizu-site/meisui/list/index.html', period: '名水百選 1985年（昭和60年）選定100件／平成の名水百選 2008年（平成20年）選定100件', license: '公共データ利用規約（第1.0版）PDL1.0（出典表示）', note: '名称・都道府県・市町村を一覧から抽出して加工。選定は飲用に適することを保証するものではない（環境省明記）。飲用する場合は所在自治体に確認すること。' },
-  { id: 'catalog', title: '水関連オープンデータ目録（e-Gov）', count: 80, files: ['data/catalog.json'], source: 'デジタル庁 e-Govデータポータル（data.go.jp）メタデータAPI', sourceUrl: 'https://data.e-gov.go.jp/data/api_guide', period: '取得日時点（更新日の新しい順に抽出）', license: 'メタデータはPDL1.0。本体データの利用条件はデータセットごとに個別確認が必要', note: 'タイトルに水道・河川・水質・ダム・下水道・水資源を含むデータセットのメタデータのみ収録。本体は収録せず、各URL先で利用条件を確認すること。' },
+  { id: 'catalog', title: '水関連オープンデータ目録（e-Gov）', count: 227, fetched: '2026-12-21', files: ['data/catalog.json'], source: 'デジタル庁 e-Govデータポータル（data.go.jp）メタデータAPI', sourceUrl: 'https://data.e-gov.go.jp/data/api_guide', period: '取得日時点（更新日の新しい順に抽出）', license: 'メタデータはPDL1.0。本体データの利用条件はデータセットごとに個別確認が必要', note: '2026-12-21に再取得し、タイトルに水道・河川・水質・ダム・下水道・水資源・湖沼・地下水・温泉・洪水などを含む227件へ拡充（前回80件）。メタデータのみ収録し本体は収録せず、各URL先で利用条件を確認すること。' },
 ];
 const dataCache = new Map<string, Promise<Record<string, unknown>[]>>();
 function loadData(files: string[]): Promise<Record<string, unknown>[]> {
@@ -86,7 +86,7 @@ function datasetNote(meta: DatasetMeta): HTMLElement {
   const box = el('div', 'card');
   const link = el('a', '', meta.source);
   link.href = meta.sourceUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
-  box.append(el('p', 'meta', `収録件数：${meta.count.toLocaleString('ja-JP')}件／取得日：${DATA_DATE}／対象期間・基準時点：${meta.period}`),
+  box.append(el('p', 'meta', `収録件数：${meta.count.toLocaleString('ja-JP')}件／取得日：${meta.fetched ?? DATA_DATE}／対象期間・基準時点：${meta.period}`),
     el('p', 'meta', '出典：'), el('p', 'meta', `利用条件：${meta.license}`), el('p', 'meta', `加工・注意：${meta.note}`));
   box.children[1]?.append(link);
   return box;
@@ -318,7 +318,9 @@ function renderData(datasetId: string): void {
   for (const [value, label] of sortOptions) {
     const opt = el('option', '', label); opt.value = value; sort.append(opt);
   }
-  toolbar.append(search, filter, sort);
+  const csvButton = el('button', 'button secondary', '絞り込み結果をCSVで保存');
+  csvButton.type = 'button';
+  toolbar.append(search, filter, sort, csvButton);
   const status = el('p', 'meta', 'データを読み込んでいます…');
   const wrap = el('div', 'data-table-wrap');
   const more = el('button', 'button secondary', 'さらに100件表示');
@@ -328,6 +330,22 @@ function renderData(datasetId: string): void {
 
   let rows: Record<string, unknown>[] = [];
   let shown = 100;
+  let lastFiltered: Record<string, unknown>[] = [];
+  csvButton.addEventListener('click', () => {
+    const cols = DATA_COLUMNS[meta.id] as Column[];
+    const esc = (v: string) => `"${v.replaceAll('"', '""')}"`;
+    const lines = [cols.map((c) => esc(c.label)).join(',')];
+    for (const row of lastFiltered) {
+      lines.push(cols.map((c) => esc(c.format ? c.format(row[c.key], row) : String(row[c.key] ?? '未確認'))).join(','));
+    }
+    lines.push(esc(`出典：${meta.source}／取得日：${meta.fetched ?? DATA_DATE}／利用条件：${meta.license}`));
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `japan-water-${meta.id}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
   const draw = () => {
     const q = search.value.trim();
     const f = filter.value;
@@ -337,6 +355,7 @@ function renderData(datasetId: string): void {
       (!q || Object.values(row).some((v) => String(v ?? '').includes(q))));
     if (sort.value === 'name') filtered = [...filtered].sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''), 'ja'));
     else if (sort.value) filtered = [...filtered].sort((a, b) => Number(b[sort.value] ?? 0) - Number(a[sort.value] ?? 0));
+    lastFiltered = filtered;
     status.textContent = `該当 ${filtered.length.toLocaleString('ja-JP')}件中 ${Math.min(shown, filtered.length).toLocaleString('ja-JP')}件を表示（全${rows.length.toLocaleString('ja-JP')}件）`;
     const table = el('table', 'data-table');
     const thead = el('thead'); const headRow = el('tr');
@@ -549,11 +568,25 @@ function renderRegions(): void {
   const search = el('input', 'input');
   search.placeholder = '都道府県名で検索';
   search.setAttribute('aria-label', '都道府県名で検索');
+  const sort = el('select', 'input');
+  sort.setAttribute('aria-label', '地域の並び替え');
+  for (const [value, label] of [['', '都道府県順'], ['rate', '水道普及率の高い順'], ['sewerRate', '下水道普及率の高い順'], ['gap', '普及率の差が大きい順']] as Array<[string, string]>) {
+    const opt = el('option', '', label); opt.value = value; sort.append(opt);
+  }
   const list = el('div', 'card-grid');
   let stats = new Map<string, Record<string, unknown>>();
   const draw = () => {
     list.replaceChildren();
-    for (const pref of PREFECTURES.filter((p) => p.includes(search.value.trim()))) {
+    const prefs = PREFECTURES.filter((p) => p.includes(search.value.trim()));
+    if (sort.value) {
+      const valueOf = (pref: string) => {
+        const row = stats.get(pref);
+        if (!row) return -1;
+        return sort.value === 'gap' ? Number(row.rate) - Number(row.sewerRate) : Number(row[sort.value]);
+      };
+      prefs.sort((a, b) => valueOf(b) - valueOf(a));
+    }
+    for (const pref of prefs) {
       const card = el('article', 'card');
       const row = stats.get(pref);
       if (row) {
@@ -568,12 +601,13 @@ function renderRegions(): void {
     if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
   };
   search.addEventListener('input', draw);
+  sort.addEventListener('change', draw);
   draw();
   loadData(['data/pref-stats.json']).then((rows) => {
     stats = new Map(rows.map((r) => [String(r.prefecture), r]));
     draw();
   }).catch(() => { /* 読み込み失敗時は読み込み中表示のまま */ });
-  page.append(search, list);
+  page.append(search, sort, list);
   root.replaceChildren(page);
 }
 

@@ -24,7 +24,7 @@ test('実データ件数', () => {
   assert.equal(load('pref-stats.json').length, 47);
   assert.equal(Array.from({length:12},(_,i)=>i+1).reduce((n,i)=>n+load(`stats-${i}.json`).length,0), 10805);
   assert.equal(load('meisui.json').length, 200);
-  assert.equal(load('catalog.json').length, 80);
+  assert.equal(load('catalog.json').length, 227);
 });
 test('出典・利用条件表示がある', () => {
   assert.match(main, /PDL1\.0/);
@@ -38,4 +38,10 @@ test('グラフ・マップ画面がある', () => {
   assert.match(main, /普及率の比較/);
   assert.match(main, /欠損年は線を切って/);
   assert.match(main, /#\/charts/);
+});
+
+test('目録拡充とCSV保存・地域並び替えがある', () => {
+  assert.match(main, /count: 227/);
+  assert.match(main, /絞り込み結果をCSVで保存/);
+  assert.match(main, /普及率の差が大きい順/);
 });
