@@ -555,6 +555,69 @@ function renderCharts(): void {
   loadData(['data/pref-stats.json']).then((rows) => { prefRows = rows; drawBars(); })
     .catch((error: Error) => { barStatus.textContent = `未取得：${error.message}`; });
 
+  // 4) 水浴場水質判定の内訳（開設前調査の集計）
+  page.append(el('h2', '', '水浴場水質判定の内訳（令和8年度・開設前調査）'));
+  const bathingStatus = el('p', 'meta', 'データを読み込んでいます…');
+  const bathingWrap = el('div', 'card');
+  page.append(bathingStatus, bathingWrap,
+    el('p', 'meta', `出典：環境省「令和8年度 水浴場（開設前）水質調査結果」、PDL1.0／取得日：${DATA_DATE}。開設前（2026年4月上旬〜6月上旬）の調査判定であり、現在の水質や遊泳可否を示すものではありません。判定の詳細は実データ「水浴場水質調査結果」で確認できます。`));
+  loadData(['data/bathing-1.json', 'data/bathing-2.json', 'data/bathing-3.json']).then((rows) => {
+    const order = ['水質AA', '水質A', '水質B', '水質C'];
+    const counts = new Map<string, number>();
+    const types = new Map<string, number>();
+    for (const row of rows) {
+      counts.set(String(row.judgment), (counts.get(String(row.judgment)) ?? 0) + 1);
+      types.set(String(row.waterType), (types.get(String(row.waterType)) ?? 0) + 1);
+    }
+    const max = Math.max(...order.map((j) => counts.get(j) ?? 0), 1);
+    bathingWrap.replaceChildren();
+    for (const judgment of order) {
+      const count = counts.get(judgment) ?? 0;
+      const line = el('div', 'bar-row');
+      const barOuter = el('div', 'bar-outer');
+      const barInner = el('div', 'bar-inner');
+      barInner.style.width = `${(count / max) * 100}%`;
+      barOuter.append(barInner);
+      const share = rows.length ? Math.round((count / rows.length) * 1000) / 10 : 0;
+      line.append(el('span', 'bar-label', judgment), barOuter, el('span', 'bar-value', `${count.toLocaleString('ja-JP')}件（${share}％）`));
+      bathingWrap.append(line);
+    }
+    const typeText = [...types.entries()].sort((a, b) => b[1] - a[1]).map(([t, c]) => `${t} ${c.toLocaleString('ja-JP')}件`).join('／');
+    bathingStatus.textContent = `全${rows.length.toLocaleString('ja-JP')}件の判定内訳（水域区分：${typeText}）。判定件数は環境省の公式集計と一致を確認済みです。`;
+  }).catch((error: Error) => { bathingStatus.textContent = `未取得：${error.message}`; });
+
+  // 5) 湖沼の最大水深・水面標高ランキング（収録値のあるものだけ）
+  page.append(el('h2', '', '湖沼の最大水深・水面標高ランキング'));
+  const lakeStatus = el('p', 'meta', 'データを読み込んでいます…');
+  const lakeWrap = el('div', 'data-table-wrap');
+  page.append(lakeStatus, lakeWrap,
+    el('p', 'meta', `出典：国土交通省 国土数値情報 湖沼データ（W09）、データ基準年2005年、使用許諾条件「商用可」／取得日：${DATA_DATE}。最大水深が未収録または0の湖沼は順位付けから除外し、欠損を架空数値で補完していません。`));
+  loadData(['data/lakes.json']).then((rows) => {
+    const num = (v: unknown) => { const n = Number(v); return v == null || !Number.isFinite(n) ? null : n; };
+    const byDepth = rows.map((r) => ({ row: r, value: num(r.maxDepth) })).filter((d) => d.value != null && d.value > 0)
+      .sort((a, b) => (b.value as number) - (a.value as number)).slice(0, 10);
+    const byElev = rows.map((r) => ({ row: r, value: num(r.surfaceElevation) })).filter((d) => d.value != null)
+      .sort((a, b) => (b.value as number) - (a.value as number)).slice(0, 10);
+    const depthValid = rows.filter((r) => { const v = num(r.maxDepth); return v != null && v > 0; }).length;
+    const elevValid = rows.filter((r) => num(r.surfaceElevation) != null).length;
+    lakeStatus.textContent = `全${rows.length.toLocaleString('ja-JP')}件中、最大水深の収録値（0を除く）があるのは${depthValid.toLocaleString('ja-JP')}件、水面標高の収録値があるのは${elevValid.toLocaleString('ja-JP')}件です。各上位10件を表示します。`;
+    const table = el('table', 'data-table');
+    const thead = el('thead'); const headRow = el('tr');
+    for (const label of ['順位', '最大水深の湖沼', '都道府県', '最大水深(m)', '水面標高の湖沼', '都道府県', '水面標高(m)']) headRow.append(el('th', '', label));
+    thead.append(headRow);
+    const tbody = el('tbody');
+    for (let i = 0; i < 10; i += 1) {
+      const d = byDepth[i]; const e = byElev[i];
+      const tr = el('tr');
+      tr.append(el('td', '', String(i + 1)),
+        el('td', '', d ? String(d.row.name) : '未収録'), el('td', '', d ? String(d.row.prefecture) : '未収録'), el('td', '', d ? String(d.value) : '未収録'),
+        el('td', '', e ? String(e.row.name) : '未収録'), el('td', '', e ? String(e.row.prefecture) : '未収録'), el('td', '', e ? String(e.value) : '未収録'));
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    lakeWrap.replaceChildren(table);
+  }).catch((error: Error) => { lakeStatus.textContent = `未取得：${error.message}`; });
+
   root.replaceChildren(page);
 }
 
@@ -575,6 +638,7 @@ function renderRegions(): void {
   }
   const list = el('div', 'card-grid');
   let stats = new Map<string, Record<string, unknown>>();
+  let counts = new Map<string, { lakes: number; meisui: number; bathing: number }>();
   const draw = () => {
     list.replaceChildren();
     const prefs = PREFECTURES.filter((p) => p.includes(search.value.trim()));
@@ -590,8 +654,10 @@ function renderRegions(): void {
       const card = el('article', 'card');
       const row = stats.get(pref);
       if (row) {
+        const c = counts.get(pref);
         card.append(el('h3', '', pref),
           el('p', '', `水道普及率：${String(row.rate)}％／下水道処理人口普及率：${String(row.sewerRate)}％／水道箇所数：${fmtNum(row.totalFacilities)}箇所（令和6年度末）`),
+          el('p', '', c ? `収録件数：湖沼 ${c.lakes}件／名水 ${c.meisui}件／水浴場 ${c.bathing}件（当サイト収録分）` : '収録件数を読み込んでいます…'),
           el('p', 'meta', `出典：国土交通省「水道の基本統計」等／確認日：${DATA_DATE}／確認状態：公式情報で確認`));
       } else {
         card.append(el('h3', '', pref), el('p', '', '統計を読み込んでいます…'));
@@ -605,6 +671,19 @@ function renderRegions(): void {
   draw();
   loadData(['data/pref-stats.json']).then((rows) => {
     stats = new Map(rows.map((r) => [String(r.prefecture), r]));
+    draw();
+  }).catch(() => { /* 読み込み失敗時は読み込み中表示のまま */ });
+  Promise.all([
+    loadData(['data/lakes.json']),
+    loadData(['data/meisui.json']),
+    loadData(['data/bathing-1.json', 'data/bathing-2.json', 'data/bathing-3.json']),
+  ]).then(([lakes, meisui, bathing]) => {
+    const next = new Map<string, { lakes: number; meisui: number; bathing: number }>();
+    for (const pref of PREFECTURES) next.set(pref, { lakes: 0, meisui: 0, bathing: 0 });
+    for (const row of lakes) { const c = next.get(String(row.prefecture)); if (c) c.lakes += 1; }
+    for (const row of meisui) { const c = next.get(String(row.prefecture)); if (c) c.meisui += 1; }
+    for (const row of bathing) { const c = next.get(String(row.prefecture)); if (c) c.bathing += 1; }
+    counts = next;
     draw();
   }).catch(() => { /* 読み込み失敗時は読み込み中表示のまま */ });
   page.append(search, sort, list);

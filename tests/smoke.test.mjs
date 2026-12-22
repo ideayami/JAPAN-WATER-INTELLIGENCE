@@ -45,3 +45,10 @@ test('目録拡充とCSV保存・地域並び替えがある', () => {
   assert.match(main, /絞り込み結果をCSVで保存/);
   assert.match(main, /普及率の差が大きい順/);
 });
+
+test('水浴場判定内訳・湖沼ランキング・地域収録件数がある', () => {
+  assert.match(main, /水浴場水質判定の内訳/);
+  assert.match(main, /遊泳可否を示すものではありません/);
+  assert.match(main, /湖沼の最大水深・水面標高ランキング/);
+  assert.match(main, /収録件数：湖沼/);
+});
