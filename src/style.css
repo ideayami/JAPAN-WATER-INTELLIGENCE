@@ -50,3 +50,5 @@ body { margin:0; font-family: system-ui, -apple-system, "Hiragino Kaku Gothic Pr
 .bar-inner{background:#1d4ed8;height:100%}
 .bar-value{font-size:.92rem;text-align:right}
 @media (max-width:560px){.bar-row{grid-template-columns:4.5em 1fr 6em}}
+.chart-line-compare{fill:none;stroke:#d97706;stroke-width:2.5;stroke-dasharray:6 3}
+.chart-point-compare{fill:#d97706}

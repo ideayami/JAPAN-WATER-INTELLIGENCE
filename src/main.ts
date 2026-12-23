@@ -163,7 +163,7 @@ function renderHome(): void {
     ['水質情報', '河川・湖沼・地下水の水質', '#/quality'],
     ['渇水・水害情報', '渇水状況・取水制限・洪水関連', '#/drought'],
     ['地域別水資源情報', '47都道府県の水情報', '#/regions'],
-    ['グラフ・マップ', '全国水マップ・長期統計グラフ・都道府県比較', '#/charts'],
+    ['グラフ・マップ', '全国水マップ・長期統計グラフ（2地域比較）・都道府県比較・名水ランキング', '#/charts'],
     ['ブックマーク', '河川・施設を保存（このブラウザ内）', '#/bookmarks'],
     ['AI水相談', '水資源・水質・渇水の整理補助', '#/ai'],
     ['データソース', '公的情報源と利用条件', '#/sources'],
@@ -446,18 +446,22 @@ function renderCharts(): void {
   page.append(el('h2', '', '水道・下水道の長期統計グラフ'));
   const indSelect = el('select', 'input'); indSelect.setAttribute('aria-label', '指標を選択');
   const regionSelect = el('select', 'input'); regionSelect.setAttribute('aria-label', '地域を選択');
-  const lineToolbar = el('div', 'toolbar'); lineToolbar.append(indSelect, regionSelect);
+  const compareSelect = el('select', 'input'); compareSelect.setAttribute('aria-label', '比較する地域を選択');
+  const noCompare = el('option', '', '比較なし'); noCompare.value = ''; compareSelect.append(noCompare);
+  const lineToolbar = el('div', 'toolbar'); lineToolbar.append(indSelect, regionSelect, compareSelect);
   const lineStatus = el('p', 'meta', 'データを読み込んでいます…');
   const lineWrap = el('div', 'card chart-card');
   page.append(lineToolbar, lineStatus, lineWrap,
     el('p', 'meta', `出典：総務省統計局 統計ダッシュボード（社会・人口統計体系）分野「水」13指標、PDL1.0／取得日：${DATA_DATE}。年次実測・公表値のみで、推計・予測は含みません。欠損年は線を切って表示します。`));
   let statsRows: Record<string, unknown>[] = [];
   const drawLine = () => {
-    const series = statsRows
-      .filter((r) => String(r.name) === indSelect.value && String(r.prefecture) === regionSelect.value)
+    const seriesOf = (region: string) => statsRows
+      .filter((r) => String(r.name) === indSelect.value && String(r.prefecture) === region)
       .map((r) => ({ year: Number(r.year), value: Number(r.value), unit: String(r.unit ?? '') }))
       .filter((d) => Number.isFinite(d.year) && Number.isFinite(d.value))
       .sort((a, b) => a.year - b.year);
+    const series = seriesOf(regionSelect.value);
+    const compare = compareSelect.value && compareSelect.value !== regionSelect.value ? seriesOf(compareSelect.value) : [];
     if (!series.length) { lineStatus.textContent = '該当するデータが未収録です。'; lineWrap.replaceChildren(); return; }
     const first = series[0] as { year: number; value: number; unit: string };
     const last = series[series.length - 1] as { year: number; value: number; unit: string };
@@ -465,13 +469,23 @@ function renderCharts(): void {
     const missing: number[] = [];
     for (let y = first.year; y <= last.year; y += 1) if (!years.has(y)) missing.push(y);
     const diff = last.value - first.value;
-    lineStatus.textContent = `${regionSelect.value}「${indSelect.value}」：${first.year}年 ${fmtNum(first.value)}${first.unit} → ${last.year}年 ${fmtNum(last.value)}${last.unit}（差 ${diff >= 0 ? '+' : ''}${fmtNum(Math.round(diff * 10) / 10)}${last.unit}、収録 ${series.length}年分${missing.length ? `、欠損年：${missing.join('・')}` : '、欠損年なし'}）`;
+    let statusText = `${regionSelect.value}「${indSelect.value}」：${first.year}年 ${fmtNum(first.value)}${first.unit} → ${last.year}年 ${fmtNum(last.value)}${last.unit}（差 ${diff >= 0 ? '+' : ''}${fmtNum(Math.round(diff * 10) / 10)}${last.unit}、収録 ${series.length}年分${missing.length ? `、欠損年：${missing.join('・')}` : '、欠損年なし'}）`;
+    if (compare.length) {
+      const cFirst = compare[0] as { year: number; value: number; unit: string };
+      const cLast = compare[compare.length - 1] as { year: number; value: number; unit: string };
+      statusText += `／比較（橙）：${compareSelect.value} ${cFirst.year}年 ${fmtNum(cFirst.value)}${cFirst.unit} → ${cLast.year}年 ${fmtNum(cLast.value)}${cLast.unit}（収録 ${compare.length}年分）`;
+    } else if (compareSelect.value) {
+      statusText += `／比較地域「${compareSelect.value}」は未収録または同じ地域のため重ね描きしていません`;
+    }
+    lineStatus.textContent = statusText;
+    const all = [...series, ...compare];
+    const minYear = Math.min(...all.map((d) => d.year)); const maxYear = Math.max(...all.map((d) => d.year));
     const W = 720; const H = 320; const padL = 90; const padR = 20; const padT = 20; const padB = 40;
-    const minV = Math.min(...series.map((d) => d.value)); const maxV = Math.max(...series.map((d) => d.value));
-    const spanV = maxV - minV || 1; const spanY = Math.max(last.year - first.year, 1);
-    const x = (year: number) => padL + ((year - first.year) / spanY) * (W - padL - padR);
+    const minV = Math.min(...all.map((d) => d.value)); const maxV = Math.max(...all.map((d) => d.value));
+    const spanV = maxV - minV || 1; const spanY = Math.max(maxYear - minYear, 1);
+    const x = (year: number) => padL + ((year - minYear) / spanY) * (W - padL - padR);
     const y = (value: number) => padT + (1 - (value - minV) / spanV) * (H - padT - padB);
-    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart-svg', role: 'img', 'aria-label': `${regionSelect.value} ${indSelect.value} の推移` });
+    const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart-svg', role: 'img', 'aria-label': `${regionSelect.value}${compare.length ? `と${compareSelect.value}` : ''} ${indSelect.value} の推移` });
     svg.append(svgEl('rect', { x: '0', y: '0', width: String(W), height: String(H), class: 'chart-bg' }));
     const axis = (tx: number, ty: number, text: string, anchor: string) => {
       const t = svgEl('text', { x: String(tx), y: String(ty), class: 'chart-axis', 'text-anchor': anchor });
@@ -479,38 +493,43 @@ function renderCharts(): void {
     };
     axis(padL - 8, y(maxV) + 4, `${fmtNum(maxV)}${last.unit}`, 'end');
     axis(padL - 8, y(minV) + 4, `${fmtNum(minV)}${last.unit}`, 'end');
-    axis(x(first.year), H - 12, `${first.year}年`, 'middle');
-    if (last.year !== first.year) axis(x(last.year), H - 12, `${last.year}年`, 'middle');
-    let segment: Array<{ year: number; value: number }> = [];
-    const flush = () => {
-      if (segment.length > 1) {
-        svg.append(svgEl('polyline', { points: segment.map((d) => `${x(d.year).toFixed(1)},${y(d.value).toFixed(1)}`).join(' '), class: 'chart-line' }));
+    axis(x(minYear), H - 12, `${minYear}年`, 'middle');
+    if (maxYear !== minYear) axis(x(maxYear), H - 12, `${maxYear}年`, 'middle');
+    const drawSeries = (data: Array<{ year: number; value: number; unit: string }>, region: string, lineClass: string, pointClass: string) => {
+      let segment: Array<{ year: number; value: number }> = [];
+      const flush = () => {
+        if (segment.length > 1) {
+          svg.append(svgEl('polyline', { points: segment.map((d) => `${x(d.year).toFixed(1)},${y(d.value).toFixed(1)}`).join(' '), class: lineClass }));
+        }
+        segment = [];
+      };
+      for (const d of data) {
+        const prev = segment[segment.length - 1];
+        if (prev && d.year !== prev.year + 1) flush();
+        segment.push(d);
       }
-      segment = [];
+      flush();
+      for (const d of data) {
+        const circle = svgEl('circle', { cx: x(d.year).toFixed(1), cy: y(d.value).toFixed(1), r: '3', class: pointClass });
+        const title = svgEl('title', {});
+        title.textContent = `${region} ${d.year}年 ${fmtNum(d.value)}${d.unit}（実測・公表値）`;
+        circle.append(title);
+        svg.append(circle);
+      }
     };
-    for (const d of series) {
-      const prev = segment[segment.length - 1];
-      if (prev && d.year !== prev.year + 1) flush();
-      segment.push(d);
-    }
-    flush();
-    for (const d of series) {
-      const circle = svgEl('circle', { cx: x(d.year).toFixed(1), cy: y(d.value).toFixed(1), r: '3', class: 'chart-point' });
-      const title = svgEl('title', {});
-      title.textContent = `${d.year}年 ${fmtNum(d.value)}${d.unit}（実測・公表値）`;
-      circle.append(title);
-      svg.append(circle);
-    }
+    drawSeries(series, regionSelect.value, 'chart-line', 'chart-point');
+    if (compare.length) drawSeries(compare, compareSelect.value, 'chart-line-compare', 'chart-point-compare');
     lineWrap.replaceChildren(svg);
   };
   indSelect.addEventListener('change', drawLine);
   regionSelect.addEventListener('change', drawLine);
+  compareSelect.addEventListener('change', drawLine);
   const statsMeta = DATASETS.find((d) => d.id === 'stats') as DatasetMeta;
   loadData(statsMeta.files).then((rows) => {
     statsRows = rows;
     for (const name of [...new Set(rows.map((r) => String(r.name)))]) { const o = el('option', '', name); o.value = name; indSelect.append(o); }
     const regions = [...new Set(rows.map((r) => String(r.prefecture)))].sort((a, b) => (a === '全国' ? -1 : b === '全国' ? 1 : PREFECTURES.indexOf(a) - PREFECTURES.indexOf(b)));
-    for (const name of regions) { const o = el('option', '', name); o.value = name; regionSelect.append(o); }
+    for (const name of regions) { const o = el('option', '', name); o.value = name; regionSelect.append(o); const c = el('option', '', `比較：${name}`); c.value = name; compareSelect.append(c); }
     indSelect.value = '上水道給水人口比率（2012－）';
     regionSelect.value = '全国';
     drawLine();
@@ -617,6 +636,77 @@ function renderCharts(): void {
     table.append(thead, tbody);
     lakeWrap.replaceChildren(table);
   }).catch((error: Error) => { lakeStatus.textContent = `未取得：${error.message}`; });
+
+  // 6) ダム・滝・湧水の種類別内訳と高さランキング（OSM投稿データ）
+  page.append(el('h2', '', 'ダム・滝・湧水の種類別内訳と高さランキング'));
+  const osmStatus = el('p', 'meta', 'データを読み込んでいます…');
+  const osmWrap = el('div', 'card');
+  const osmTableWrap = el('div', 'data-table-wrap');
+  page.append(osmStatus, osmWrap, osmTableWrap,
+    el('p', 'meta', `出典：© OpenStreetMap contributors（ODbL 1.0）／取得日：${DATA_DATE}。投稿データのため公式情報ではなく、高さは収録値のあるものだけを順位付けし、未収録・数値でないものは除外しています。ダムの貯水率・放流などの最新情報は国土交通省「川の防災情報」で確認してください。`));
+  loadData(['data/osm-water-1.json', 'data/osm-water-2.json', 'data/osm-water-3.json', 'data/osm-water-4.json']).then((rows) => {
+    const kinds = new Map<string, number>();
+    for (const row of rows) kinds.set(String(row.kind), (kinds.get(String(row.kind)) ?? 0) + 1);
+    const maxKind = Math.max(...kinds.values(), 1);
+    osmWrap.replaceChildren();
+    for (const [kind, count] of [...kinds.entries()].sort((a, b) => b[1] - a[1])) {
+      const line = el('div', 'bar-row');
+      const barOuter = el('div', 'bar-outer');
+      const barInner = el('div', 'bar-inner');
+      barInner.style.width = `${(count / maxKind) * 100}%`;
+      barOuter.append(barInner);
+      const share = rows.length ? Math.round((count / rows.length) * 1000) / 10 : 0;
+      line.append(el('span', 'bar-label', kind), barOuter, el('span', 'bar-value', `${count.toLocaleString('ja-JP')}件（${share}％）`));
+      osmWrap.append(line);
+    }
+    const withHeight = rows.map((r) => ({ row: r, value: Number(r.height) }))
+      .filter((d) => d.row.height != null && Number.isFinite(d.value) && d.value > 0)
+      .sort((a, b) => b.value - a.value);
+    osmStatus.textContent = `全${rows.length.toLocaleString('ja-JP')}件の種類別内訳です。高さの収録値があるのは${withHeight.length.toLocaleString('ja-JP')}件で、その上位10件を表示します（投稿データの収録値であり公式の堤高とは限りません）。`;
+    const table = el('table', 'data-table');
+    const thead = el('thead'); const headRow = el('tr');
+    for (const label of ['順位', '名称', '種類', '高さ(m・収録値)', '緯度', '経度']) headRow.append(el('th', '', label));
+    thead.append(headRow);
+    const tbody = el('tbody');
+    withHeight.slice(0, 10).forEach((d, idx) => {
+      const tr = el('tr');
+      tr.append(el('td', '', String(idx + 1)), el('td', '', String(d.row.name)), el('td', '', String(d.row.kind)),
+        el('td', '', String(d.value)), el('td', '', String(d.row.lat)), el('td', '', String(d.row.lon)));
+      tbody.append(tr);
+    });
+    table.append(thead, tbody);
+    osmTableWrap.replaceChildren(table);
+  }).catch((error: Error) => { osmStatus.textContent = `未取得：${error.message}`; });
+
+  // 7) 名水百選・平成の名水百選の都道府県別件数
+  page.append(el('h2', '', '名水百選・平成の名水百選の都道府県別件数'));
+  const meisuiStatus = el('p', 'meta', 'データを読み込んでいます…');
+  const meisuiWrap = el('div', 'card');
+  page.append(meisuiStatus, meisuiWrap,
+    el('p', 'meta', `出典：環境省 水環境総合情報サイト「名水百選」「平成の名水百選」名水一覧、PDL1.0／取得日：${DATA_DATE}。選定は飲用に適することを保証するものではありません（環境省明記）。飲用する場合は所在自治体に確認してください。`));
+  loadData(['data/meisui.json']).then((rows) => {
+    const byPref = new Map<string, number>();
+    const byKind = new Map<string, number>();
+    for (const row of rows) {
+      byPref.set(String(row.prefecture), (byPref.get(String(row.prefecture)) ?? 0) + 1);
+      byKind.set(String(row.kind), (byKind.get(String(row.kind)) ?? 0) + 1);
+    }
+    const ranked = [...byPref.entries()].sort((a, b) => b[1] - a[1] || PREFECTURES.indexOf(a[0]) - PREFECTURES.indexOf(b[0]));
+    const max = Math.max(...ranked.map(([, c]) => c), 1);
+    meisuiWrap.replaceChildren();
+    for (const [pref, count] of ranked.slice(0, 15)) {
+      const line = el('div', 'bar-row');
+      const barOuter = el('div', 'bar-outer');
+      const barInner = el('div', 'bar-inner');
+      barInner.style.width = `${(count / max) * 100}%`;
+      barOuter.append(barInner);
+      line.append(el('span', 'bar-label', pref), barOuter, el('span', 'bar-value', `${count}件`));
+      meisuiWrap.append(line);
+    }
+    const kindText = [...byKind.entries()].map(([k, c]) => `${k} ${c}件`).join('／');
+    const zero = PREFECTURES.filter((pref) => !byPref.has(pref));
+    meisuiStatus.textContent = `全${rows.length.toLocaleString('ja-JP')}件（${kindText}）のうち、件数の多い上位15都道府県を表示します。収録が確認できるのは${byPref.size}都道府県で、未収録は${zero.length ? zero.join('・') : 'なし'}です。`;
+  }).catch((error: Error) => { meisuiStatus.textContent = `未取得：${error.message}`; });
 
   root.replaceChildren(page);
 }
