@@ -52,3 +52,12 @@ test('水浴場判定内訳・湖沼ランキング・地域収録件数があ�
   assert.match(main, /湖沼の最大水深・水面標高ランキング/);
   assert.match(main, /収録件数：湖沼/);
 });
+
+test('長期統計の2地域比較・OSM内訳・名水都道府県別件数がある', () => {
+  assert.match(main, /比較する地域を選択/);
+  assert.match(main, /chart-line-compare/);
+  assert.match(main, /ダム・滝・湧水の種類別内訳と高さランキング/);
+  assert.match(main, /公式の堤高とは限りません/);
+  assert.match(main, /名水百選・平成の名水百選の都道府県別件数/);
+  assert.match(main, /飲用に適することを保証するものではありません/);
+});
